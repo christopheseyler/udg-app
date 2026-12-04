@@ -12,7 +12,9 @@ extends Node
 ##
 ## play_window() joue WINDOW_SOUND, a l'apparition d'un ecran de la
 ## configuration de partie (panneaux Setup, Players, Options, vues du panneau
-## Players, aide d'une option, ordre de passage).
+## Players, aide d'une option, ordre de passage). play_click() et
+## play_select() jouent les sons des boutons hors appui (compte a rebours et
+## declenchement de la photo du profil joueur).
 
 const CLICK_SOUND := preload("res://assets/sounds/sfx/ui-button-soft.mp3")
 const SELECT_SOUND := preload("res://assets/sounds/sfx/sfx-select1.mp3")
@@ -36,6 +38,12 @@ func _ready() -> void:
 
 func play_window() -> void:
 	_window_player.play()
+
+func play_click() -> void:
+	_click_player.play()
+
+func play_select() -> void:
+	_select_player.play()
 
 ## Retire node du son des boutons : le bouton lui-meme, ou tous les boutons
 ## qu'il contient (ex. un panneau entier).

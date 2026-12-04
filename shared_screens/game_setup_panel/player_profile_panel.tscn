@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://shared_screens/game_setup_panel/player_profile_panel.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://shared_screens/game_setup_panel/player_photo_box.tscn" id="2_photo_box"]
 
 [node name="PlayerProfilePanel" type="VBoxContainer"]
 theme_override_constants/separation = 24
@@ -18,21 +19,8 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 48
 
-[node name="PhotoColumn" type="VBoxContainer" parent="Content"]
+[node name="PhotoBox" parent="Content" instance=ExtResource("2_photo_box")]
 layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="Photo" type="TextureRect" parent="Content/PhotoColumn"]
-custom_minimum_size = Vector2(280, 280)
-layout_mode = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="PhotoButton" type="Button" parent="Content/PhotoColumn"]
-custom_minimum_size = Vector2(280, 100)
-layout_mode = 2
-theme_type_variation = &"PillButton"
-text = "Photo"
 
 [node name="Info" type="VBoxContainer" parent="Content"]
 layout_mode = 2

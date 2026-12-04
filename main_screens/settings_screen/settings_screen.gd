@@ -1,7 +1,7 @@
 class_name SettingsScreen
 extends Control
 
-## Ecran de reglages systeme, en quatre onglets a gauche (issue #7) :
+## Ecran de reglages systeme, en cinq onglets a gauche (issue #7) :
 ##
 ## - Information : version de l'application, adresses IP filaire et sans fil
 ##   (NetworkInfo), version du firmware de la carte d'interface.
@@ -10,6 +10,9 @@ extends Control
 ## - Updates : mises a jour de l'application et de la carte d'interface,
 ##   depuis une cle USB ou en ligne (detail ci-dessous).
 ## - Maintenance : test de la carte d'interface (point 3 ci-dessous).
+## - Camera : webcam des joueurs (issue #10) : interrupteur "Use camera" et
+##   apercu en direct pour orienter la camera, dans son propre script
+##   (SettingsCameraPage, camera_page.gd).
 ##
 ## Mises a jour depuis une cle USB (voir
 ## udg-yocto : meta-udg-min pour le pipeline RAUC app-only A/B + recovery, et
@@ -130,12 +133,14 @@ enum UpdateKind { APP, DARTBOARD }
 	$Panel/Layout/Margin/Content/Tabs/NetworkTab,
 	$Panel/Layout/Margin/Content/Tabs/UpdatesTab,
 	$Panel/Layout/Margin/Content/Tabs/MaintenanceTab,
+	$Panel/Layout/Margin/Content/Tabs/CameraTab,
 ]
 @onready var pages: Array[Control] = [
 	$Panel/Layout/Margin/Content/Pages/InfoPage,
 	$Panel/Layout/Margin/Content/Pages/NetworkPage,
 	$Panel/Layout/Margin/Content/Pages/UpdatesPage,
 	$Panel/Layout/Margin/Content/Pages/MaintenancePage,
+	$Panel/Layout/Margin/Content/Pages/CameraPage,
 ]
 @onready var info_page: VBoxContainer = $Panel/Layout/Margin/Content/Pages/InfoPage
 @onready var network_page: SettingsNetworkPage = $Panel/Layout/Margin/Content/Pages/NetworkPage

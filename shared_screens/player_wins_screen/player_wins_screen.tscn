@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://shared_screens/player_wins_screen/player_wins_screen.gd" id="1_script"]
+[ext_resource type="Script" path="res://shared_screens/player_wins_screen/webcam_clip_player.gd" id="2_clip"]
 
 [node name="PlayerWinsScreen" type="Control"]
 layout_mode = 3
@@ -19,6 +20,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0.88)
+
+[node name="ClipPlayer" type="TextureRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+script = ExtResource("2_clip")
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1

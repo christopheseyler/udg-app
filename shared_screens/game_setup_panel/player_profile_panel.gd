@@ -7,7 +7,10 @@ extends VBoxContainer
 ## Le nom s'affiche en lecture ; le bouton crayon a cote le passe en saisie
 ## (name_edit_started / name_edit_finished : l'ecran parent affiche / masque
 ## le clavier). Un nouveau joueur s'ouvre directement en saisie du nom.
-## Le bouton Photo choisit une image sur le disque (cle USB, ...).
+## Photo (PlayerPhotoBox) : File choisit une image sur le disque ; avec la
+## webcam (issue #10), le cadre d'un nouveau joueur montre l'apercu en
+## direct et Camera prend la photo apres un compte a rebours. La photo n'est
+## enregistree qu'a Save / Select.
 ## Save enregistre et revient a la liste (saved), Select enregistre et
 ## donne ce joueur a la place en cours d'edition (selected), Back abandonne
 ## les modifications (back_pressed).
@@ -19,12 +22,10 @@ signal selected(player_name: String)
 signal name_edit_started
 signal name_edit_finished
 
-const PHOTO_PLACEHOLDER := preload("res://assets/ui/setup/icon_person.svg")
+const PHOTO_PLACEHOLDER := PlayerPhotoBox.PHOTO_PLACEHOLDER
 const PENCIL := preload("res://assets/ui/setup/icon_pencil.png")
-const PHOTO_FILTERS: Array[String] = ["*.png, *.jpg, *.jpeg, *.webp ; Images"]
 
-@onready var photo_rect: TextureRect = $Content/PhotoColumn/Photo
-@onready var photo_button: Button = $Content/PhotoColumn/PhotoButton
+@onready var photo_box: PlayerPhotoBox = $Content/PhotoBox
 @onready var name_label: Label = $Content/Info/NameRow/NameLabel
 @onready var name_edit: LineEdit = $Content/Info/NameRow/NameEdit
 @onready var edit_name_button: Button = $Content/Info/NameRow/EditNameButton
@@ -36,9 +37,6 @@ const PHOTO_FILTERS: Array[String] = ["*.png, *.jpg, *.jpeg, *.webp ; Images"]
 
 ## Identifiant du joueur affiche ("" pour un nouveau joueur).
 var _id := ""
-## Image choisie, importee a l'enregistrement.
-var _pending_photo := ""
-var _file_dialog: FileDialog
 
 ## Vignette de la photo du joueur `id` (ou silhouette s'il n'en a pas).
 static func photo_thumbnail(id: String, size: int) -> TextureRect:
@@ -61,29 +59,28 @@ func _ready() -> void:
 			_finish_name_edit()
 		else:
 			_start_name_edit())
-	photo_button.pressed.connect(_choose_photo)
-	back_button.pressed.connect(func(): back_pressed.emit())
+	photo_box.photo_error.connect(func(message: String): hint_label.text = message)
+	back_button.pressed.connect(func():
+		photo_box.stop_camera()
+		back_pressed.emit())
 	save_button.pressed.connect(func(): _save_and(saved.emit))
 	select_button.pressed.connect(func(): _save_and(func(): selected.emit(name_edit.text.strip_edges())))
-	for button in [edit_name_button, photo_button, back_button, save_button, select_button]:
+	for button in [edit_name_button, back_button, save_button, select_button]:
 		PressScale.attach(button)
 
 func open(id: String) -> void:
 	var player := PlayerDatabase.get_player(id)
 	_id = id
-	_pending_photo = ""
 	name_edit.text = player.get("name", "")
-	var photo := PlayerDatabase.get_photo(id)
-	photo_rect.texture = photo if photo else PHOTO_PLACEHOLDER
+	photo_box.show_photo(PlayerDatabase.get_photo(id))
 	stats_label.text = _stats_text(player.get("stats", {}))
 	_show_name_label()
 	_update_buttons()
 
 func open_new(suggested_name: String) -> void:
 	_id = ""
-	_pending_photo = ""
 	name_edit.text = suggested_name
-	photo_rect.texture = PHOTO_PLACEHOLDER
+	photo_box.show_photo(null, PlayerPhotoBox.camera_available())
 	stats_label.text = _stats_text({})
 	_update_buttons()
 	_start_name_edit()
@@ -142,30 +139,10 @@ func _save_and(then: Callable) -> void:
 	if not _name_error(player_name).is_empty():
 		return
 	_finish_name_edit()
+	photo_box.stop_camera()
 	if _id.is_empty():
 		_id = PlayerDatabase.add_player(player_name)
 	else:
 		PlayerDatabase.rename_player(_id, player_name)
-	if not _pending_photo.is_empty():
-		PlayerDatabase.set_photo(_id, _pending_photo)
-		_pending_photo = ""
+	photo_box.save_pending(_id)
 	then.call()
-
-func _choose_photo() -> void:
-	if _file_dialog == null:
-		_file_dialog = FileDialog.new()
-		_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-		_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-		_file_dialog.filters = PackedStringArray(PHOTO_FILTERS)
-		_file_dialog.title = "Choose a photo"
-		_file_dialog.file_selected.connect(_on_photo_selected)
-		add_child(_file_dialog)
-	_file_dialog.popup_centered_ratio(0.7)
-
-func _on_photo_selected(path: String) -> void:
-	var image := Image.load_from_file(path)
-	if image == null or image.is_empty():
-		hint_label.text = "This image cannot be read."
-		return
-	_pending_photo = path
-	photo_rect.texture = ImageTexture.create_from_image(image)

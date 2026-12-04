@@ -11,6 +11,7 @@
 [ext_resource type="StyleBox" path="res://addons/onscreenkeyboard/customize/styles/defaultHoverStlyle.tres" id="10_osk_hover"]
 [ext_resource type="StyleBox" path="res://addons/onscreenkeyboard/customize/styles/defaultPressedStyle.tres" id="11_osk_pressed"]
 [ext_resource type="StyleBox" path="res://addons/onscreenkeyboard/customize/styles/defaultNormalSpecialKeysStyle.tres" id="12_osk_special"]
+[ext_resource type="PackedScene" path="res://main_screens/settings_screen/camera_page.tscn" id="13_camera"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_terminal"]
 content_margin_left = 20.0
@@ -125,6 +126,13 @@ layout_mode = 2
 theme_type_variation = &"PillButton"
 theme_override_font_sizes/font_size = 36
 text = "Maintenance"
+
+[node name="CameraTab" type="Button" parent="Panel/Layout/Margin/Content/Tabs"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+theme_type_variation = &"PillButton"
+theme_override_font_sizes/font_size = 36
+text = "Camera"
 
 [node name="Spacer" type="Control" parent="Panel/Layout/Margin/Content/Tabs"]
 layout_mode = 2
@@ -346,6 +354,11 @@ size_flags_horizontal = 0
 theme_type_variation = &"PillButton"
 theme_override_font_sizes/font_size = 36
 text = "DartBoard Interface Test"
+
+[node name="CameraPage" parent="Panel/Layout/Margin/Content/Pages" node_paths=PackedStringArray("fullscreen_parent") instance=ExtResource("13_camera")]
+visible = false
+layout_mode = 2
+fullscreen_parent = NodePath("../../../../../..")
 
 [node name="ConfirmOverlay" type="Control" parent="."]
 visible = false
