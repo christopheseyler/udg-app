@@ -66,12 +66,18 @@ func remove_player(id: String) -> void:
 ## Importe l'image `source_path` comme photo du joueur. Renvoie false si
 ## l'image ne peut pas etre lue.
 func set_photo(id: String, source_path: String) -> bool:
-	var index := _index_of(id)
-	if index < 0:
-		return false
 	var image := Image.load_from_file(source_path)
 	if image == null or image.is_empty():
 		return false
+	return set_photo_image(id, image)
+
+## Enregistre `image` (photo de la webcam, fichier deja lu, ...) comme photo
+## du joueur, reduite a PHOTO_MAX_SIZE. L'image passee n'est pas modifiee.
+func set_photo_image(id: String, source: Image) -> bool:
+	var index := _index_of(id)
+	if index < 0 or source == null or source.is_empty():
+		return false
+	var image := source.duplicate() as Image
 	var longest := maxi(image.get_width(), image.get_height())
 	if longest > PHOTO_MAX_SIZE:
 		var ratio := float(PHOTO_MAX_SIZE) / longest

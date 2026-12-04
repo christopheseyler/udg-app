@@ -22,15 +22,83 @@ theme_override_constants/separation = 48
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Photo" type="TextureRect" parent="Content/PhotoColumn"]
+[node name="PhotoFrame" type="Control" parent="Content/PhotoColumn"]
+clip_contents = true
 custom_minimum_size = Vector2(280, 280)
 layout_mode = 2
+mouse_filter = 2
+
+[node name="Photo" type="TextureRect" parent="Content/PhotoColumn/PhotoFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PhotoButton" type="Button" parent="Content/PhotoColumn"]
-custom_minimum_size = Vector2(280, 100)
+[node name="Flash" type="ColorRect" parent="Content/PhotoColumn/PhotoFrame"]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CountdownLabel" type="Label" parent="Content/PhotoColumn/PhotoFrame"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 18
+theme_override_font_sizes/font_size = 180
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FrameLabel" type="Label" parent="Content/PhotoColumn/PhotoFrame"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="PhotoButtons" type="HBoxContainer" parent="Content/PhotoColumn"]
 layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="CameraButton" type="Button" parent="Content/PhotoColumn/PhotoButtons"]
+visible = false
+custom_minimum_size = Vector2(132, 100)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PillButton"
+theme_override_font_sizes/font_size = 30
+text = "Camera"
+
+[node name="FileButton" type="Button" parent="Content/PhotoColumn/PhotoButtons"]
+custom_minimum_size = Vector2(132, 100)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"PillButton"
 text = "Photo"
 

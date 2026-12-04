@@ -25,6 +25,8 @@ extends Control
 ## - announce_rank() annonce qu'un joueur (ou plusieurs ex aequo) termine a
 ##   une place donnee (ecran partage PlayerWinsScreen, avec coupe pour les
 ##   trois premieres places) ; les jets sont bloques tant qu'il est affiche.
+##   Derriere l'annonce du gagnant passe l'enregistrement de la webcam autour
+##   du jet gagnant (PlayerWinsScreen.play_replay, issue #10).
 ##   Un jeu qui continue apres le premier gagnant reprend la partie a sa
 ##   fermeture ;
 ## - finish_game() termine la partie avec le classement final de tous les
@@ -204,10 +206,14 @@ func _ready() -> void:
 	_build_slots()
 	DartInputManager.set_active(true)
 	DartInputManager.hit_detected.connect(_on_dart_hit)
+	# Webcam (si activee dans les reglages) : enregistre la partie dans son
+	# tampon, pour le replay du lancer gagnant.
+	Webcam.start(self)
 
 func _exit_tree() -> void:
 	DartInputManager.hit_detected.disconnect(_on_dart_hit)
 	DartInputManager.set_active(false)
+	Webcam.stop(self)
 
 ## Jet detecte par la source de jets (carte UART ou simulateur). Par defaut
 ## le jet est simplement ajoute au tour ; un jeu surcharge cette methode pour
@@ -247,6 +253,8 @@ func announce_rank(player_names: Array[String], rank: int) -> void:
 	DartInputManager.set_active(false)
 	winner_screen.show_rank(player_names, rank)
 	if rank == 1:
+		# Jet gagnant rejoue derriere l'annonce (webcam, issue #10).
+		winner_screen.play_replay(Webcam.last_hit_msec)
 		_announce_winner()
 
 ## Termine la partie : bloque les jets et affiche l'ecran de classement
@@ -335,6 +343,7 @@ func add_throw(hit: DartHit, highlighted: bool) -> bool:
 	if get_remaining_darts() <= 0:
 		return false
 	_throws.append({"hit": hit, "highlighted": highlighted})
+	Webcam.mark_hit()
 	_refresh()
 	if hit.is_miss():
 		_voice.say(VOICE_MISSED)
