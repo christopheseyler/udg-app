@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main_screens/game_selection/logo_float.gd" id="1_float"]
+[ext_resource type="PackedScene" path="res://games/hammer_cricket/hammer.glb" id="2_hammer"]
+[ext_resource type="Script" path="res://main_screens/game_selection/logo_glow.gd" id="3_glow"]
+
+[node name="HammerCricketLogo" type="Node3D"]
+
+[node name="Hammer" type="Node3D" parent="."]
+transform = Transform3D(0.2079117, -0.9781476, 0, 0.9781476, 0.2079117, 0, 0, 0, 1, 0.04, 0.115, 0.1)
+script = ExtResource("1_float")
+drift = Vector3(0.004, 0.009, 0.002)
+sway_degrees = Vector3(3, 12, 4)
+period = 5.0
+
+[node name="HammerModel" parent="Hammer" instance=ExtResource("2_hammer")]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, 0, 0, 0)
+
+[node name="Glow" type="OmniLight3D" parent="Hammer"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, -0.05)
+light_color = Color(0.55, 0.8, 1, 1)
+light_energy = 0.6
+light_specular = 0.4
+light_cull_mask = 1
+omni_range = 0.22
+script = ExtResource("3_glow")
+flicker = 0.25
