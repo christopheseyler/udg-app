@@ -38,6 +38,14 @@ func has_name(player_name: String, except_id := "") -> bool:
 			return true
 	return false
 
+## Identifiant du joueur inscrit sous ce nom (sans tenir compte de la
+## casse), "" s'il n'y en a pas.
+func find_id(player_name: String) -> String:
+	for player in _players:
+		if player.name.nocasecmp_to(player_name) == 0:
+			return player.id
+	return ""
+
 ## Inscrit un nouveau joueur et renvoie son identifiant.
 func add_player(player_name: String) -> String:
 	var id := "%d_%04d" % [int(Time.get_unix_time_from_system() * 1000.0), randi() % 10000]
