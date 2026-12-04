@@ -11,6 +11,7 @@ const GAME_SCRIPTS: Array[GDScript] = [
 	preload("res://games/halve_it/halve_it_game.gd"),
 	preload("res://games/shanghai/shanghai_game.gd"),
 	preload("res://games/cricket/cricket_game.gd"),
+	preload("res://games/hammer_cricket/hammer_cricket_game.gd"),
 	preload("res://games/around_the_clock/around_the_clock_game.gd"),
 	preload("res://games/do_better/do_better_game.gd"),
 	preload("res://games/one_twenty_one/one_twenty_one_game.gd"),
