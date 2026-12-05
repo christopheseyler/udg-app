@@ -9,22 +9,27 @@ extends RefCounted
 ## peuvent se chevaucher : une lettre sur deux est avancee d'un
 ## demi-millimetre pour que leurs faces ne se battent pas a l'affichage. Une
 ## espace separe deux mots de `word_gap`.
+##
+## Le jeu de caracteres est au choix (`font`) : par defaut FONT_SCENE, les
+## lettres sur leur plaque doree du titre et des logos ; le bandeau de debut
+## de tour (PlayerTurnBanner) prend le jeu sans plaque.
 
 ## Caracteres HemiHead (Char_A, Char_a, Char_0, Char_-...) : origine sur la
 ## ligne de base, chasse en metres dans la metadonnee glTF extras.advance.
 const FONT_SCENE := preload("res://assets/udg-3d-assets/hemihead/HemiHeadChamfer.glb")
 
-## Maillage et chasse de chaque caractere ({"mesh", "advance"}), lus une
-## seule fois dans FONT_SCENE.
-static var _glyphs: Dictionary = {}
+## Maillage et chasse de chaque caractere ({"mesh", "advance"}) de chaque jeu
+## de caracteres deja lu, par scene : chaque scene n'est lue qu'une fois.
+static var _fonts: Dictionary = {}
 
 ## Pivots des lettres, un tableau par mot, de gauche a droite.
 var words: Array[Array] = []
 ## Encombrement de la ligne dans le repere du parent.
 var bounds: AABB
 
-func _init(parent: Node3D, text: String, layers: int = 1, word_gap: float = 0.03) -> void:
-	var layout := _layout(text, word_gap)
+func _init(parent: Node3D, text: String, layers: int = 1, word_gap: float = 0.03,
+		font: PackedScene = FONT_SCENE) -> void:
+	var layout := _layout(text, word_gap, font)
 	bounds = _bounds(layout)
 	var centre := Vector3(bounds.get_center().x, 0.0, 0.0)
 	bounds.position -= centre
@@ -49,19 +54,23 @@ func _init(parent: Node3D, text: String, layers: int = 1, word_gap: float = 0.03
 
 ## Hauteur du centre des minuscules au-dessus de la ligne de base : le centre
 ## de la boite du "x" (sa plaque deborde autant en haut qu'en bas).
-static func lowercase_centre() -> float:
-	_load_glyphs()
-	return _glyphs["x"].mesh.get_aabb().get_center().y
+static func lowercase_centre(font: PackedScene = FONT_SCENE) -> float:
+	return _glyphs(font)["x"].mesh.get_aabb().get_center().y
+
+## Vrai si le jeu de caracteres `font` a un modele 3D pour le caractere `ch`.
+static func has_glyph(ch: String, font: PackedScene = FONT_SCENE) -> bool:
+	return _glyphs(font).has(ch)
 
 ## Largeur de `text` une fois pose, sans creer de noeuds.
-static func width(text: String, word_gap: float = 0.03) -> float:
-	return _bounds(_layout(text, word_gap)).size.x
+static func width(text: String, word_gap: float = 0.03, font: PackedScene = FONT_SCENE) -> float:
+	return _bounds(_layout(text, word_gap, font)).size.x
 
 ## Encombrement des caracteres `from` a `from + count - 1` de `text` une fois
 ## la ligne posee (centree comme dans _init()), sans creer de noeuds. Vide si
 ## aucun de ces caracteres n'a de modele 3D.
-static func chars_bounds(text: String, from: int, count: int, word_gap: float = 0.03) -> AABB:
-	var layout := _layout(text, word_gap)
+static func chars_bounds(text: String, from: int, count: int, word_gap: float = 0.03,
+		font: PackedScene = FONT_SCENE) -> AABB:
+	var layout := _layout(text, word_gap, font)
 	var picked: Array[Array] = [[]]
 	for word in layout:
 		for placed in word:
@@ -76,8 +85,8 @@ static func chars_bounds(text: String, from: int, count: int, word_gap: float = 
 ## Caracteres de `text` avec leur abscisse sur la ligne et leur position dans
 ## `text` ([glyphe, x, index]), un tableau par mot. Les caracteres sans modele
 ## 3D sont ignores.
-static func _layout(text: String, word_gap: float) -> Array[Array]:
-	_load_glyphs()
+static func _layout(text: String, word_gap: float, font: PackedScene) -> Array[Array]:
+	var glyphs := _glyphs(font)
 	var layout: Array[Array] = []
 	var x := 0.0
 	var placed := []
@@ -92,11 +101,11 @@ static func _layout(text: String, word_gap: float) -> Array[Array]:
 				x += word_gap
 			continue
 		in_word = true
-		if not _glyphs.has(ch):
+		if not glyphs.has(ch):
 			push_warning("HemiHeadText : pas de caractere 3D pour '%s'" % ch)
 			continue
-		placed.append([_glyphs[ch], x, i])
-		x += _glyphs[ch].advance
+		placed.append([glyphs[ch], x, i])
+		x += glyphs[ch].advance
 	if in_word:
 		layout.append(placed)
 	return layout
@@ -111,11 +120,15 @@ static func _bounds(layout: Array[Array]) -> AABB:
 			first = false
 	return extent
 
-static func _load_glyphs() -> void:
-	if not _glyphs.is_empty():
-		return
-	var font := FONT_SCENE.instantiate()
-	for glyph: MeshInstance3D in font.get_node("HemiHead").get_children():
+## Caracteres du jeu `font`, lus a la premiere demande.
+static func _glyphs(font: PackedScene) -> Dictionary:
+	if _fonts.has(font):
+		return _fonts[font]
+	var glyphs := {}
+	var scene := font.instantiate()
+	for glyph: MeshInstance3D in scene.get_node("HemiHead").get_children():
 		var ch := String(glyph.name).trim_prefix("Char_")
-		_glyphs[ch] = {"mesh": glyph.mesh, "advance": glyph.get_meta("extras")["advance"]}
-	font.free()
+		glyphs[ch] = {"mesh": glyph.mesh, "advance": glyph.get_meta("extras")["advance"]}
+	scene.free()
+	_fonts[font] = glyphs
+	return glyphs

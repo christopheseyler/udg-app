@@ -7,6 +7,15 @@ shader_type canvas_item;
 // luminance, pour lisser aussi le contour des objets sur le fond transparent.
 // Avec `linear_input`, la texture est lineaire (SubViewport en HDR 2D) : elle
 // est repassee en sRGB avant le calcul, comme une texture ordinaire.
+// Avec `premultiplied_input`, la texture est prise telle qu'un monde 3D sur
+// fond transparent la rend : deja en alpha premultiplie (les materiaux
+// transparents s'y melangent au noir transparent du fond), et avec la lumiere
+// du glow de l'environnement dans la couleur la ou l'alpha reste nul (halo
+// autour des objets lumineux). L'alpha rendu est alors au moins la plus forte
+// composante de la couleur : le halo s'ajoute a ce qu'il y a dessous au lieu
+// de disparaitre (bandeau du joueur zappe, voir PlayerTurnBanner).
+// Avec `edge_fade` (en pixels de la texture), l'image s'estompe sur cette
+// largeur le long de ses bords : un objet qui en sort n'y est pas coupe net.
 
 const float EDGE_THRESHOLD_MIN = 0.0312;
 const float EDGE_THRESHOLD = 0.125;
@@ -15,6 +24,8 @@ const float REDUCE_MUL = 1.0 / 8.0;
 const float SPAN_MAX = 8.0;
 
 uniform bool linear_input = false;
+uniform bool premultiplied_input = false;
+uniform float edge_fade = 0.0;
 
 varying vec4 modulate;
 
@@ -23,7 +34,7 @@ void vertex() {
 }
 
 // TEXTURE n'est accessible que dans fragment() : macro plutot que fonction.
-#define SAMPLE(uv) premul(to_srgb(texture(TEXTURE, uv)))
+#define SAMPLE(uv) prepare(texture(TEXTURE, uv))
 
 vec4 to_srgb(vec4 c) {
 	if (linear_input) {
@@ -36,6 +47,11 @@ vec4 to_srgb(vec4 c) {
 
 vec4 premul(vec4 c) {
 	return vec4(c.rgb * c.a, c.a);
+}
+
+vec4 prepare(vec4 c) {
+	c = to_srgb(c);
+	return premultiplied_input ? c : premul(c);
 }
 
 float luma(vec4 p) {
@@ -73,6 +89,13 @@ void fragment() {
 				+ SAMPLE(UV + dir * 0.5));
 		float l_b = luma(b);
 		p = (l_b < l_min || l_b > l_max) ? a : b;
+	}
+	if (edge_fade > 0.0) {
+		vec2 d = min(UV, 1.0 - UV) / px;
+		p *= clamp(min(d.x, d.y) / edge_fade, 0.0, 1.0);
+	}
+	if (premultiplied_input) {
+		p.a = clamp(max(p.a, max(p.r, max(p.g, p.b))), 0.0, 1.0);
 	}
 	COLOR = unpremul(p) * modulate;
 }
