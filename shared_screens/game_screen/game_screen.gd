@@ -33,7 +33,8 @@ extends Control
 ##   joueurs (voir rank_standings) : apres l'eventuelle annonce en cours,
 ##   l'ecran de classement (RankingScreen) s'affiche, puis ramene a la
 ##   configuration de la partie quand il se ferme ;
-## - announce_player() joue l'annonce vocale du joueur dont c'est le tour.
+## - announce_player() joue l'annonce vocale du joueur dont c'est le tour,
+##   avec le bandeau 3D "Player #n" et son nom (PlayerTurnBanner).
 ##   Les autres annonces communes a tous les jeux sont faites ici (voir
 ##   VoiceAnnouncer) : "Remove your darts" avec cet ecran, "Missed" sur un jet
 ##   rate, "Last round" au debut du dernier round (voir last_round) et "We
@@ -71,6 +72,7 @@ const DART_ICON_SIZE := Vector2(170, 255)
 const REMOVE_DARTS_SCREEN := preload("res://shared_screens/remove_darts_screen/remove_darts_screen.tscn")
 const PLAYER_WINS_SCREEN := preload("res://shared_screens/player_wins_screen/player_wins_screen.tscn")
 const RANKING_SCREEN := preload("res://shared_screens/ranking_screen/ranking_screen.tscn")
+const PLAYER_TURN_BANNER := preload("res://shared_screens/player_turn_banner/player_turn_banner.tscn")
 ## Ecart angulaire total de l'eventail de fleches (voir _build_slots) : la
 ## premiere et la derniere fleche sont chacune a la moitie de cette valeur
 ## de part et d'autre du centre.
@@ -141,8 +143,13 @@ const VOICE_WINNER := "game_shot"
 
 ## Instancies au runtime plutot que fixes dans le .tscn (voir _ready()).
 var remove_darts_screen: RemoveDartsScreen
+var turn_banner: PlayerTurnBanner
 var winner_screen: PlayerWinsScreen
 var ranking_screen: RankingScreen
+
+## Joueurs de la partie dans l'ordre de passage, donnes par l'ecran de
+## selection avant setup() : announce_player() affiche leur nom.
+var player_names: Array[String] = []
 
 var round_number := 1
 ## Dernier round de la partie (0 = pas de limite), a definir par le jeu dans
@@ -185,6 +192,11 @@ func _ready() -> void:
 	# Sous le bouton Next : il reste visible et cliquable pendant "Remove your
 	# darts" et sert alors a passer le decompte (voir _on_next_pressed).
 	move_child(remove_darts_screen, next_player_button.get_index())
+	# Par-dessus la zone de score, le panneau lateral et le bandeau inferieur,
+	# sous la confirmation de sortie et les ecrans d'annonce.
+	turn_banner = PLAYER_TURN_BANNER.instantiate()
+	add_child(turn_banner)
+	move_child(turn_banner, confirm_overlay.get_index())
 	winner_screen = PLAYER_WINS_SCREEN.instantiate()
 	add_child(winner_screen)
 	ranking_screen = RANKING_SCREEN.instantiate()
@@ -231,11 +243,13 @@ func setup(_players: Array[String], _options: Dictionary) -> void:
 	pass
 
 ## Annonce vocale du joueur dont c'est le tour (index dans l'ordre de passage,
-## 0 = "Player one"). A appeler par le jeu au debut de chaque tour, pas quand
-## Cancel hit revient au joueur precedent. Sans effet au-dela du huitieme.
-## Coupee par l'annonce suivante (ex. Next presse aussitot, jet rate).
+## 0 = "Player one"), avec le bandeau 3D "Player #n" et son nom
+## (PlayerTurnBanner). A appeler par le jeu au debut de chaque tour, pas quand
+## Cancel hit revient au joueur precedent. Annonce sans effet au-dela du
+## huitieme. Coupee par l'annonce suivante (ex. Next presse aussitot, jet rate).
 func announce_player(index: int) -> void:
 	_voice.say(VOICE_PLAYER % (index + 1), true)
+	turn_banner.show_player(index, player_names[index] if index < player_names.size() else "")
 
 ## Joue la phrase key du pack de voix (nom du fichier sans extension, voir
 ## VoiceAnnouncer), pour les annonces propres a un jeu. Elle va jusqu'au
