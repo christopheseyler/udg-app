@@ -9,15 +9,20 @@ extends GameScreen
 ## dore).
 ##
 ## Quand les 3 flechettes de la volee manquent toutes la cible valide (ou au
-## Next d'une volee sans flechette valide), le mot "HAMMER!" s'abat sur la
-## zone de score et la fait trembler.
+## Next d'une volee sans flechette valide), le bandeau 3D du joueur arrive
+## comme celui de debut de tour et le marteau du logo vient frapper ses
+## lettres, qui volent en eclats (PlayerTurnBanner.show_hammered) ; a
+## l'impact, le mot "HAMMER!" s'abat sur la zone de score et la fait trembler.
+## Jets ignores pendant l'animation ; "Remove your darts" attend sa fin.
 ##
 ## Comme dans Bob's 27, la volee en cours est recalculee a chaque jet depuis
 ## l'instantane de son debut, et chaque volee terminee garde le sien dans
 ## _turn_history pour Cancel hit.
 
 const TITLE_FONT := preload("res://assets/fonts/HemiHead-BoldItalic.otf")
-## Mot "HAMMER!" (voir _show_hammer) : il tombe de HAMMER_START_SCALE a sa
+## Marteau du logo, qui frappe le bandeau du joueur (voir _show_hammer).
+const HAMMER_SCENE := preload("res://games/hammer_cricket/hammer.glb")
+## Mot "HAMMER!" (voir _drop_hammer_word) : il tombe de HAMMER_START_SCALE a sa
 ## taille en HAMMER_FALL_DURATION, en accelerant comme un marteau, puis la
 ## zone de score tremble HAMMER_SHAKE_DURATION secondes.
 const HAMMER_FONT_SIZE := 220
@@ -32,6 +37,9 @@ const HAMMER_SHAKE_PIXELS := 18.0
 ## s'efface en HAMMER_FADE_DURATION pour laisser voir la penalite.
 const HAMMER_HOLD_DURATION := 0.7
 const HAMMER_FADE_DURATION := 0.4
+## Attente entre l'impact du marteau et la chute du mot : le temps de voir les
+## lettres voler en eclats, que le mot cacherait.
+const HAMMER_WORD_DELAY := 0.3
 ## Mise en avant du titre quand un nouveau round commence (cible Wild
 ## devoilee, departage) : il grossit brievement puis revient a sa taille.
 const TITLE_POP_SCALE := 1.3
@@ -63,6 +71,7 @@ func _ready() -> void:
 	next_player_requested.connect(_on_next_player_requested)
 	previous_player_requested.connect(_on_previous_player_requested)
 	throw_cancelled.connect(_on_throw_cancelled)
+	turn_banner.hammer_struck.connect(_drop_hammer_word)
 	_create_hammer_label()
 
 func setup(players: Array[String], options: Dictionary) -> void:
@@ -79,6 +88,7 @@ func setup(players: Array[String], options: Dictionary) -> void:
 	_shown_round = 0
 	score_panel.set_players(_players)
 	score_panel.set_volley_visible(true)
+	turn_banner.prepare_hammer(HAMMER_SCENE)
 	_start_turn()
 
 func _start_turn() -> void:
@@ -100,7 +110,7 @@ func _show_round() -> void:
 		round_label.text = "Tiebreak"
 
 func _on_dart_hit(hit: DartHit) -> void:
-	if _game_over or confirm_overlay.visible or remove_darts_screen.visible:
+	if _game_over or confirm_overlay.visible or remove_darts_screen.visible 			or turn_banner.is_playing_penalty():
 		return
 	if get_remaining_darts() <= 0:
 		return
@@ -108,19 +118,26 @@ func _on_dart_hit(hit: DartHit) -> void:
 	add_throw(hit, HammerCricketRules.is_valid(hit, HammerCricketRules.target(_state), _state.masters))
 	if _turn_hits.size() == darts_per_turn and HammerCricketRules.valid_count(_state, _turn_hits) == 0:
 		_show_hammer()
+		# "Remove your darts" (demande par add_throw) attend la fin de
+		# l'animation.
+		start_remove_darts_after_throw(_hammer_display_duration())
 	_refresh_panel()
 
 ## Fin de volee : applique son resultat (penalite comprise) avant "Remove
-## your darts".
+## your darts", qui attend la fin du Hammer s'il tombe maintenant (Next
+## presse avant la 3e flechette).
 func _start_remove_darts() -> void:
 	if not _turn_finalized:
 		_state = HammerCricketRules.copy(_turn_start_state)
 		var hammer := HammerCricketRules.valid_count(_state, _turn_hits) == 0
 		HammerCricketRules.apply_volley(_state, _turn_hits)
 		_turn_finalized = true
-		if hammer and not _hammer_played:
-			_show_hammer()
 		_refresh_panel()
+		if hammer and not _hammer_played:
+			DartInputManager.stop_turn()
+			_show_hammer()
+			start_remove_darts_after_throw(_hammer_display_duration())
+			return
 	super._start_remove_darts()
 
 func _on_next_player_requested() -> void:
@@ -233,8 +250,8 @@ func _announce_result() -> void:
 	finish_game(standings)
 	_refresh_panel()
 
-## Mot "HAMMER!" centre sur la zone de score, au-dessus du panneau (et sous
-## le panneau lateral et les ecrans d'overlay), masque par defaut.
+## Mot "HAMMER!" centre sur la zone de score, au-dessus du bandeau 3D (et sous
+## les ecrans d'overlay), masque par defaut.
 func _create_hammer_label() -> void:
 	_hammer_label = Label.new()
 	_hammer_label.text = "HAMMER!"
@@ -250,14 +267,32 @@ func _create_hammer_label() -> void:
 	_hammer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hammer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hammer_label.visible = false
-	score_area.add_child(_hammer_label)
-	_hammer_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_hammer_label)
+	move_child(_hammer_label, turn_banner.get_index() + 1)
+	# Le bandeau couvre exactement la zone de score.
+	_hammer_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		_hammer_label.set_offset(side, turn_banner.get_offset(side))
 
-## Le marteau tombe : le mot arrive de haut et de grand en accelerant, se pose
-## en penchant, puis la zone de score tremble.
+## Hammer du joueur en cours : son bandeau arrive et le marteau le frappe
+## (le mot "HAMMER!" tombe a l'impact, voir _drop_hammer_word).
 func _show_hammer() -> void:
 	_hide_hammer()
 	_hammer_played = true
+	var index := HammerCricketRules.current_player(_turn_start_state)
+	turn_banner.show_hammered(index, _players[index], HAMMER_SCENE)
+
+## Duree de l'animation du Hammer du joueur en cours, jusqu'a l'effacement du
+## mot "HAMMER!".
+func _hammer_display_duration() -> float:
+	var index := HammerCricketRules.current_player(_turn_start_state)
+	var word := HAMMER_WORD_DELAY + HAMMER_FALL_DURATION + HAMMER_SHAKE_DURATION 		+ HAMMER_HOLD_DURATION + HAMMER_FADE_DURATION
+	return maxf(turn_banner.hammer_duration(index, _players[index]),
+		turn_banner.hammer_impact_delay(index, _players[index]) + word)
+
+## Le marteau a frappe : apres HAMMER_WORD_DELAY, le mot arrive de haut et de
+## grand en accelerant, se pose en penchant, puis la zone de score tremble.
+func _drop_hammer_word() -> void:
 	_hammer_label.visible = true
 	_hammer_label.pivot_offset = _hammer_label.size / 2.0
 	_hammer_label.scale = Vector2.ONE * HAMMER_START_SCALE
@@ -266,6 +301,7 @@ func _show_hammer() -> void:
 	_panel_rest = score_panel.position
 	_panel_shaken = true
 	_hammer_tween = create_tween()
+	_hammer_tween.tween_interval(HAMMER_WORD_DELAY)
 	_hammer_tween.tween_property(_hammer_label, "scale", Vector2.ONE, HAMMER_FALL_DURATION) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_hammer_tween.parallel().tween_property(_hammer_label, "rotation_degrees", HAMMER_TILT_DEGREES, HAMMER_FALL_DURATION) \
@@ -278,6 +314,7 @@ func _show_hammer() -> void:
 
 func _hide_hammer() -> void:
 	_hammer_played = false
+	turn_banner.hide_penalty()
 	if _hammer_tween:
 		_hammer_tween.kill()
 		_hammer_tween = null
