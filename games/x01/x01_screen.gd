@@ -24,7 +24,10 @@ extends GameScreen
 ## d'un autre joueur, applique un effet a cet autre joueur (Wipe-Out ou
 ## Give-me your darts, voir _replay_turn). Cumulatif : plusieurs jets peuvent
 ## amener plusieurs joueurs sur le meme score qu'un meme joueur B avant que B
-## ne rejoue.
+## ne rejoue. Quand des joueurs donnent des flechettes, leur nom arrive comme
+## celui de debut de tour, avec les flechettes donnees qui apparaissent une a
+## une, puis le tout se disperse (PlayerTurnBanner.show_given_darts) ; les
+## jets restent comptes pendant l'animation.
 ##
 ## L'etat courant (scores, entree, dette de fleches, nombre de fleches du
 ## tour) n'est jamais modifie au coup par coup : il est entierement recalcule
@@ -57,6 +60,8 @@ const VOICE_BUST := "bust"
 ## score d'un autre en mode same_score_hit "Give-me your darts" (l'autre
 ## joueur lui donne des fleches).
 const VOICE_GIVE_ME_YOUR_DARTS := "give_me_your_dart"
+## Flechette montree par le bandeau des joueurs qui en donnent.
+const DART_SCENE := preload("res://assets/udg-3d-assets/dart/Dart.glb")
 ## Annonces vocales d'un jet double (double bull compris) ou triple, sauf
 ## s'il fait un bust (seul "Bust" est annonce).
 const VOICE_DOUBLE := "double"
@@ -159,13 +164,16 @@ func setup(players: Array[String], options: Dictionary) -> void:
 	for i in _players.size():
 		_refresh_row(i)
 	score_panel.set_current_player(_current_player)
+	if _same_score_hit == "Give-me your darts":
+		turn_banner.prepare_darts(DART_SCENE)
 	announce_player(_current_player)
 
 ## Jet detecte : ajoute le jet au tour en cours, recalcule l'etat complet
 ## (voir _apply_turn_state) puis affiche le jet comme d'habitude. Termine le
 ## tour aussitot sur un bust ; declare la victoire aussitot sur un score a 0
 ## valide. Annonce "Double" ou "Triple" (sauf sur un bust : "Bust" seul),
-## puis "Give me your darts" si le jet fait donner des fleches.
+## puis "Give me your darts" si le jet fait donner des fleches, avec le
+## bandeau des joueurs qui les donnent.
 func _on_dart_hit(hit: DartHit) -> void:
 	if _game_over or confirm_overlay.visible or remove_darts_screen.visible or _bust_image.visible:
 		return
@@ -175,6 +183,7 @@ func _on_dart_hit(hit: DartHit) -> void:
 
 	_turn_hits.append(hit)
 	var darts_before := darts_per_turn
+	var debt_before := _dart_debt.duplicate()
 	var result := _apply_turn_state()
 	# Pas de notion de cible en X01 : chaque jet compte toujours pour le
 	# score (badge toujours dore).
@@ -190,6 +199,7 @@ func _on_dart_hit(hit: DartHit) -> void:
 		announce_voice(VOICE_DOUBLE)
 
 	if result.finished:
+		turn_banner.hide_penalty()
 		var finisher: Array[String] = [_players[_current_player]]
 		announce_rank(finisher, _finished.size())
 		if _end_at_first_finish or _players.size() - _finished.size() <= 1:
@@ -199,6 +209,7 @@ func _on_dart_hit(hit: DartHit) -> void:
 	elif darts_per_turn > darts_before:
 		# Seul un don de fleches (same_score_hit) allonge le tour en cours.
 		announce_voice(VOICE_GIVE_ME_YOUR_DARTS)
+		_show_given_darts(debt_before)
 
 ## Annonce du rang d'un joueur qui vient de terminer fermee, la partie
 ## continue : son tour se termine.
@@ -270,6 +281,7 @@ func _on_previous_player_requested() -> void:
 	# Round du tour restaure tel qu'enregistre : des tours saute (dette,
 	# joueurs ayant termine) empechent de le deduire du joueur courant.
 	set_round(entry.round)
+	turn_banner.hide_penalty()
 
 	_current_player = entry.player
 	_turn_start_scores = entry.start_scores.duplicate()
@@ -287,8 +299,12 @@ func _on_throw_cancelled() -> void:
 	_hide_bust()
 	if _turn_hits.is_empty():
 		return
+	var debt_before := _dart_debt.duplicate()
 	_turn_hits.pop_back()
 	_apply_turn_state()
+	# Don de fleches annule : son bandeau n'a plus lieu d'etre.
+	if _dart_debt != debt_before:
+		turn_banner.hide_penalty()
 
 ## Prend l'instantane de depart du tour qui commence pour _current_player :
 ## scores, entree et dette de TOUS les joueurs, plus le nombre de fleches du
@@ -445,12 +461,29 @@ func _create_bust_image() -> void:
 	_bust_image.place_centered(BUST_SIZE)
 	score_area.add_child(_bust_image)
 
+## Le bust annule tout le tour, dons de fleches compris : leur bandeau
+## s'arrete.
 func _show_bust() -> void:
+	turn_banner.hide_penalty()
 	_bust_image.play()
 	announce_voice(VOICE_BUST)
 
 func _hide_bust() -> void:
 	_bust_image.stop()
+
+## Bandeau des joueurs qui viennent de donner des fleches au joueur en cours
+## (dette accrue depuis `debt_before`), avec toutes les fleches donnees.
+func _show_given_darts(debt_before: Array[int]) -> void:
+	var givers: Array[int] = []
+	var names: Array[String] = []
+	var count := 0
+	for i in _players.size():
+		if _dart_debt[i] > debt_before[i]:
+			givers.append(i)
+			names.append(_players[i])
+			count += _dart_debt[i] - debt_before[i]
+	if not givers.is_empty():
+		turn_banner.show_given_darts(givers, names, count, DART_SCENE)
 
 ## Classement final : les joueurs ayant termine dans leur ordre d'arrivee
 ## (voir _finished), puis ceux encore en jeu par points restants croissants

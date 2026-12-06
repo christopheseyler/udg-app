@@ -29,6 +29,13 @@ extends Control
 ## dans toutes les directions en tournoyant et en retombant, et le marteau
 ## rebondit vers l'avant et sort du bandeau.
 ##
+## Et le X01 pour le joueur qui doit donner des flechettes en mode "Give-me
+## your darts" (show_given_darts()) : memes lettres et meme arrivee, puis les
+## flechettes qu'il donne apparaissent une a une sous son nom, en zoom arriere
+## et en fondu. Elles restent un instant, puis lettres et flechettes se
+## dispersent au hasard dans toutes les directions, comme les eclats du
+## Hammer.
+##
 ## Rendu dans un SubViewport transparent, en HDR 2D pour un fondu continu
 ## (alpha flottant, voir GameSelect._setup_carousel_layer), qui n'est mis a
 ## jour que pendant l'animation.
@@ -177,6 +184,30 @@ signal hammer_struck
 @export var impact_shake: float = 0.02
 @export var impact_duration: float = 0.3
 
+@export_group("Flechettes donnees")
+## Agrandissement des flechettes (1 = taille du modele).
+@export var dart_scale: float = 2.3
+## Inclinaison des flechettes sur la verticale, la pointe en bas a gauche, et
+## vers la camera, l'empennage devant, en degres.
+@export var dart_tilt: float = 40.0
+@export var dart_lean: float = 20.0
+## Ecart horizontal entre deux flechettes voisines, en metres, reduit si la
+## rangee depasse max_width.
+@export var dart_spacing: float = 0.16
+## Ecart entre le bas du nom et le haut de la rangee de flechettes, en metres.
+@export var dart_gap: float = 0.04
+## Attente entre la pose de la derniere lettre et l'apparition de la premiere
+## flechette, decalage entre deux flechettes et duree de l'apparition de
+## chacune.
+@export var dart_delay: float = 0.1
+@export var dart_stagger: float = 0.3
+@export var dart_duration: float = 0.45
+## Taille d'une flechette au debut de son apparition, par rapport a sa taille
+## finale (zoom arriere).
+@export var dart_zoom: float = 3.0
+## Attente, toutes les flechettes posees, avant la dispersion.
+@export var give_hold: float = 0.8
+
 ## Voile sombre derriere les lettres, pour qu'elles se detachent du panneau de
 ## score ; il apparait et disparait avec elles.
 @onready var _backdrop: TextureRect = $Backdrop
@@ -207,8 +238,8 @@ var _half_width := 0.0
 ## roughness (valeurs d'origine du materiau)} ; les eclats de show_hammered()
 ## y ajoutent velocity (m/s), spin_axis et spin (rad/s).
 var _letters: Array[Dictionary] = []
-## Vrai pendant l'animation d'un joueur zappe ou qui prend un Hammer
-## (show_zapped(), show_hammered()).
+## Vrai pendant l'animation d'un joueur zappe, qui prend un Hammer ou qui donne
+## des flechettes (show_zapped(), show_hammered(), show_given_darts()).
 var _penalty := false
 ## Marteau de show_hammered() (voir prepare_hammer()) : sa scene, son modele
 ## et le milieu de sa face de frappe par rapport a son centre de gravite (a
@@ -222,6 +253,15 @@ var _hammer_from := Vector3.ZERO
 var _hammer_to := Vector3.ZERO
 var _hammer_basis := Basis()
 var _impact_point := Vector3.ZERO
+## Flechette de show_given_darts() (voir prepare_darts()) : sa scene, son
+## exemplaire en attente (dessine minuscule a chaque bandeau), le centre de
+## son modele et sa longueur a l'echelle du bandeau.
+var _dart_scene: PackedScene
+var _dart_warm: Node3D
+var _dart_centre := Vector3.ZERO
+var _dart_length := 0.0
+## Bas de la derniere ligne du bandeau en cours, dans le repere de _lines.
+var _lines_bottom := 0.0
 ## Nom par defaut d'un joueur, qui n'est pas affiche sous "Player #n".
 var _default_name := RegEx.create_from_string("^" + PlayerEditPanel.DEFAULT_NAME_PREFIX + "\\d+$")
 
@@ -296,6 +336,7 @@ func show_hammered(index: int, player_name: String, hammer: PackedScene) -> void
 	_tween.chain().tween_method(_fly, 0.0, 1.0, hammer_flight_duration)
 	_tween.chain().tween_callback(_strike)
 	_tween.chain().tween_method(_scatter, 0.0, scatter_duration, scatter_duration)
+	_tween.tween_method(_shock, 0.0, 1.0, impact_duration)
 	_tween.tween_method(_bounce, 0.0, hammer_bounce_duration, hammer_bounce_duration)
 	_tween.tween_property(_backdrop, "modulate:a", 0.0, scatter_duration / 2.0) \
 		.set_delay(scatter_duration / 2.0)
@@ -309,6 +350,46 @@ func hammer_impact_delay(index: int, player_name: String) -> float:
 ## eclats et du marteau.
 func hammer_duration(index: int, player_name: String) -> float:
 	return hammer_impact_delay(index, player_name) + maxf(scatter_duration, hammer_bounce_duration)
+
+## Joue le don de flechettes des joueurs `indices` (ordre de passage), de noms
+## `names`, en mode "Give-me your darts" du X01 : leur bandeau arrive comme
+## celui de debut de tour, puis `count` flechettes de la scene `dart` (voir
+## prepare_darts()) apparaissent une a une sous les lettres, en zoom arriere et
+## en fondu ; apres give_hold, lettres et flechettes se dispersent au hasard.
+## Remplace le bandeau en cours.
+func show_given_darts(indices: Array[int], names: Array[String], count: int, dart: PackedScene) -> void:
+	_clear()
+	_penalty = true
+	prepare_darts(dart)
+	var texts := _texts(indices, names)
+	_build(texts, false, dart_gap + _dart_extent().y)
+	_bring_darts(count, _arrival_duration(texts) + dart_delay)
+	_tween.chain().tween_interval(give_hold)
+	_tween.chain().tween_callback(_launch.bind(Vector3(0.0, block_offset_y, 0.0), 0.0))
+	_tween.chain().tween_method(_scatter, 0.0, scatter_duration, scatter_duration)
+	_tween.tween_property(_backdrop, "modulate:a", 0.0, scatter_duration / 2.0) \
+		.set_delay(scatter_duration / 2.0)
+	_tween.chain().tween_callback(_stop)
+
+## Pose une fois pour toutes la flechette de la scene `dart` pour
+## show_given_darts() (pointe en bas du modele, selon -Y). Comme le marteau
+## (voir prepare_hammer()), un exemplaire est dessine minuscule et cache
+## derriere les lettres a chaque bandeau, avec le materiau en transparence des
+## flechettes animees : ses shaders sont compiles des le premier bandeau de la
+## partie. A appeler des le debut de la partie.
+func prepare_darts(dart: PackedScene) -> void:
+	if _dart_scene == dart:
+		return
+	if _dart_warm:
+		_dart_warm.queue_free()
+	_dart_scene = dart
+	_dart_warm = dart.instantiate() as Node3D
+	var box := _model_bounds(_dart_warm)
+	_dart_centre = box.get_center()
+	_dart_length = box.size.y * dart_scale
+	_dart_material(_dart_warm)
+	_dart_warm.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0.0, block_offset_y, -0.3))
+	_hammer.get_parent().add_child(_dart_warm)
 
 ## Pose une fois pour toutes le modele de la scene `hammer` pour
 ## show_hammered() : le marteau du logo, debout (manche selon +Y, la tete en
@@ -324,17 +405,7 @@ func prepare_hammer(hammer: PackedScene) -> void:
 		_hammer_model.queue_free()
 	_hammer_scene = hammer
 	_hammer_model = hammer.instantiate() as Node3D
-	var box := AABB()
-	var first := true
-	for mesh: MeshInstance3D in _hammer_model.find_children("*", "MeshInstance3D", true, false):
-		var to_model := Transform3D()
-		var node: Node = mesh
-		while node != _hammer_model:
-			to_model = (node as Node3D).transform * to_model
-			node = node.get_parent()
-		var part := to_model * mesh.mesh.get_aabb()
-		box = part if first else box.merge(part)
-		first = false
+	var box := _model_bounds(_hammer_model)
 	# Tete ronde : son axe est a un rayon (demi-epaisseur) du haut du modele.
 	var head := Vector3(box.get_center().x, box.end.y - box.size.z / 2.0, box.get_center().z)
 	# Centre de gravite sur le manche, pres de la tete, plus lourde.
@@ -344,13 +415,13 @@ func prepare_hammer(hammer: PackedScene) -> void:
 	_hammer.add_child(_hammer_model)
 	_park_hammer()
 
-## Vrai pendant l'animation d'un joueur zappe ou qui prend un Hammer
-## (show_zapped(), show_hammered()).
+## Vrai pendant l'animation d'un joueur zappe, qui prend un Hammer ou qui donne
+## des flechettes (show_zapped(), show_hammered(), show_given_darts()).
 func is_playing_penalty() -> bool:
 	return _penalty
 
-## Arrete l'animation de show_zapped() ou show_hammered() si elle est en cours
-## (pas le bandeau de debut de tour).
+## Arrete l'animation de show_zapped(), show_hammered() ou show_given_darts()
+## si elle est en cours (pas le bandeau de debut de tour).
 func hide_penalty() -> void:
 	if _penalty:
 		_stop()
@@ -393,8 +464,10 @@ func _texts(indices: Array[int], names: Array[String]) -> Array[Array]:
 ## Pose les lignes `texts` ([texte, agrandissement]) et lance leur arrivee
 ## dans un nouveau _tween (parallele) : le voile apparait et les lettres
 ## arrivent (_bring_in()). Les lettres prennent un materiau a elles, emissif
-## si `glowing`. Rend les lignes ([pivots de la ligne, agrandissement]).
-func _build(texts: Array[Array], glowing: bool) -> Array[Array]:
+## si `glowing`. Le bloc centre sur block_offset_y comprend `reserve` metres
+## laisses libres sous la derniere ligne (a partir de _lines_bottom). Rend
+## les lignes ([pivots de la ligne, agrandissement]).
+func _build(texts: Array[Array], glowing: bool, reserve: float = 0.0) -> Array[Array]:
 	# Lignes empilees de haut en bas, leur bloc centre sur block_offset_y.
 	var lines: Array[Array] = []
 	var top := 0.0
@@ -421,10 +494,12 @@ func _build(texts: Array[Array], glowing: bool) -> Array[Array]:
 				"scale": line_scale, "albedo": material.albedo_color,
 				"metallic": material.metallic, "roughness": material.roughness})
 		lines.append([pivots, line_scale])
-	_lines.position.y = block_offset_y - (top + bottom) / 2.0
+	_lines_bottom = bottom
+	var middle := (top + bottom - reserve) / 2.0
+	_lines.position.y = block_offset_y - middle
 	for letter in _letters:
 		var line := (letter.pivot as Node3D).get_parent() as Node3D
-		letter.centre = Vector3(0.0, ((top + bottom) / 2.0 - line.position.y) / letter.scale, 0.0)
+		letter.centre = Vector3(0.0, (middle - line.position.y) / letter.scale, 0.0)
 
 	visible = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -606,27 +681,33 @@ func _park_hammer() -> void:
 	_hammer.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0.0, block_offset_y, -0.3))
 	_hammer.visible = _hammer_model != null
 
-## Impact du marteau : hammer_struck, flash au point frappe et, pour chaque
-## lettre, une vitesse au hasard (en partie vers l'exterieur du point frappe
-## et vers le haut, en profondeur pas trop vers la camera) et une rotation au
-## hasard.
+## Impact du marteau : hammer_struck, flash au point frappe et depart des
+## eclats (_launch()).
 func _strike() -> void:
 	hammer_struck.emit()
 	_flash.position = _camera.unproject_position(_impact_point) - _flash.size / 2.0
 	_flash.show()
+	_launch(_impact_point, scatter_lift)
+
+## Depart des eclats (_scatter()) : pour chaque lettre ou flechette, une
+## vitesse au hasard (en partie vers l'exterieur du point `origin` et, de
+## `lift`, vers le haut, en profondeur pas trop vers la camera) et une
+## rotation au hasard. Sans `lift`, les eclats sous `origin` s'en ecartent
+## aussi franchement que ceux du dessus.
+func _launch(origin: Vector3, lift: float) -> void:
 	for letter in _letters:
 		var line := (letter.pivot as Node3D).get_parent() as Node3D
-		var away: Vector3 = _lines.position + line.position + letter.rest * letter.scale - _impact_point
+		var away: Vector3 = _lines.position + line.position + letter.rest * letter.scale - origin
 		away.z = 0.0
-		var direction := _random_direction() + away.normalized() * scatter_outward + Vector3.UP * scatter_lift
+		var direction := _random_direction() + away.normalized() * scatter_outward + Vector3.UP * lift
 		direction.z = clampf(direction.z, -0.8, 0.4)
 		letter.velocity = direction.normalized() * randf_range(scatter_speed.x, scatter_speed.y)
 		letter.spin_axis = _random_direction()
 		letter.spin = randf_range(-scatter_spin, scatter_spin)
 
-## Eclats a `t` secondes de l'impact : les lettres partent d'un coup, freinees
-## par l'air, tournoient en retombant et s'effacent ; la camera tremble et le
-## flash grandit en s'effacant.
+## Eclats a `t` secondes de leur depart (_launch()) : les lettres et les
+## flechettes partent d'un coup, freinees par l'air, tournoient en retombant
+## et s'effacent.
 func _scatter(t: float) -> void:
 	var alpha := 1.0 - smoothstep(scatter_duration / 3.0, scatter_duration, t)
 	var travel := scatter_drag * (1.0 - exp(-t / scatter_drag))
@@ -636,12 +717,86 @@ func _scatter(t: float) -> void:
 		pivot.position = letter.rest + (letter.velocity * travel + fall) / letter.scale
 		pivot.basis = Basis(letter.spin_axis, letter.spin * t)
 		(letter.material as StandardMaterial3D).albedo_color.a = alpha
-	var progress := minf(t / impact_duration, 1.0)
-	var settle := (1.0 - progress) * (1.0 - progress)
+
+## Choc de l'impact du marteau a l'instant `t` (0 a 1) : la camera tremble et
+## le flash grandit en s'effacant.
+func _shock(t: float) -> void:
+	var settle := (1.0 - t) * (1.0 - t)
 	_camera.h_offset = randf_range(-1.0, 1.0) * impact_shake * settle
 	_camera.v_offset = randf_range(-1.0, 1.0) * impact_shake * settle
 	_flash.modulate.a = settle
-	_flash.scale = Vector2.ONE * lerpf(0.5, 1.4, sqrt(progress))
+	_flash.scale = Vector2.ONE * lerpf(0.5, 1.4, sqrt(t))
+
+## Ajoute a _tween l'apparition de `count` flechettes en rangee sous les
+## lettres, de gauche a droite, a partir de `delay` puis toutes les
+## dart_stagger secondes : chacune part dart_zoom fois plus grande et
+## transparente, et se reduit a sa taille en apparaissant. Elles rejoignent
+## les lettres de _letters, pour la dispersion.
+func _bring_darts(count: int, delay: float) -> void:
+	var extent := _dart_extent()
+	var row := Node3D.new()
+	row.position.y = _lines_bottom - dart_gap - extent.y / 2.0
+	_lines.add_child(row)
+	var spacing := minf(dart_spacing, (max_width - extent.x) / maxf(count - 1, 1))
+	var model_transform := Transform3D(_dart_basis() * Basis.from_scale(Vector3.ONE * dart_scale), Vector3.ZERO)
+	model_transform.origin = -(model_transform.basis * _dart_centre)
+	for k in count:
+		var pivot := Node3D.new()
+		pivot.position.x = (k - (count - 1) / 2.0) * spacing
+		pivot.scale = Vector3.ONE * dart_zoom
+		row.add_child(pivot)
+		var model := _dart_scene.instantiate() as Node3D
+		model.transform = model_transform
+		pivot.add_child(model)
+		var material := _dart_material(model)
+		material.albedo_color.a = 0.0
+		_letters.append({"pivot": pivot, "material": material, "rest": pivot.position, "scale": 1.0})
+		var start := delay + dart_stagger * k
+		_tween.tween_property(pivot, "scale", Vector3.ONE, dart_duration) \
+			.set_delay(start).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_tween.tween_property(material, "albedo_color:a", 1.0, dart_duration * 0.6) \
+			.set_delay(start).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+## Orientation d'une flechette de la rangee : inclinee de dart_tilt, la pointe
+## en bas a gauche, penchee de dart_lean vers la camera par l'empennage, et
+## tournee d'un huitieme de tour sur elle-meme pour montrer ses quatre ailes.
+func _dart_basis() -> Basis:
+	return Basis(Vector3.BACK, deg_to_rad(-dart_tilt)) * Basis(Vector3.RIGHT, deg_to_rad(dart_lean)) \
+		* Basis(Vector3.UP, PI / 4.0)
+
+## Largeur et hauteur a l'ecran d'une flechette de la rangee, de la pointe a
+## l'empennage, en metres.
+func _dart_extent() -> Vector2:
+	var axis := _dart_basis() * Vector3(0.0, _dart_length, 0.0)
+	return Vector2(absf(axis.x), absf(axis.y))
+
+## Donne aux maillages de la flechette `model` un materiau a elle, celui de son
+## modele en transparence (fondu par albedo_color.a, voir _fade_material()),
+## et le rend. Les deux faces restent dessinees : les ailes de l'empennage sont
+## des plans.
+func _dart_material(model: Node3D) -> StandardMaterial3D:
+	var material: StandardMaterial3D
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if not material:
+			material = mesh.get_active_material(0).duplicate() as StandardMaterial3D
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		mesh.material_override = material
+	return material
+
+## Encombrement des maillages de `model` dans son repere.
+static func _model_bounds(model: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var to_model := Transform3D()
+		var node: Node = mesh
+		while node != model:
+			to_model = (node as Node3D).transform * to_model
+			node = node.get_parent()
+		var part := to_model * mesh.mesh.get_aabb()
+		box = part if first else box.merge(part)
+		first = false
+	return box
 
 ## Direction au hasard, uniforme dans toutes les directions.
 static func _random_direction() -> Vector3:
